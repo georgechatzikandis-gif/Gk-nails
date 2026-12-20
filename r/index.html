@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="el">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Το ραντεβού σας · GK Beauty Salon</title>
+  <meta name="theme-color" content="#9b4a34" />
+  <link rel="icon" type="image/png" href="/images/favicon.png" />
+  <style>
+    :root { --tc: #9b4a34; --tc-dark: #7a3624; --ink: #4a2a22; --muted: #8a6a62; --line: #f0dcd8; --bg: #fffaf8; --ok: #2f8a55; --ok-soft: #e3f4ea; --bad: #c0392b; --bad-soft: #fbe6e3; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { overflow-x: hidden; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: radial-gradient(ellipse at top, #fbeeec, var(--bg) 60%) fixed; color: var(--ink); font-size: 16px; line-height: 1.45; min-height: 100vh; -webkit-text-size-adjust: 100%; }
+    .wrap { max-width: 460px; margin: 0 auto; padding: 24px 16px calc(32px + env(safe-area-inset-bottom, 0px)); }
+    .logo { width: 84px; height: 84px; border-radius: 50%; margin: 0 auto 10px; display: block; box-shadow: 0 10px 30px -14px rgba(155, 74, 52, .6); }
+    .brand { text-align: center; font-size: .78rem; letter-spacing: .25em; text-transform: uppercase; color: var(--tc); margin-bottom: 18px; }
+    h1 { font-size: 1.55rem; line-height: 1.2; text-align: center; margin-bottom: 16px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 16px; display: grid; gap: 10px; box-shadow: 0 20px 40px -30px rgba(74, 42, 34, .5); }
+    .row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; }
+    .row span { color: var(--muted); }
+    .row b { font-weight: 600; overflow-wrap: anywhere; }
+    .row a { color: var(--tc); }
+    .btn { display: block; width: 100%; border: 0; border-radius: 18px; padding: 18px 16px; font: inherit; font-size: 1.15rem; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer; margin-top: 12px; }
+    .btn:disabled { opacity: .6; }
+    .yes { background: var(--ok); color: #fff; box-shadow: 0 14px 28px -14px rgba(47, 138, 85, .8); }
+    .no { background: #fff; color: var(--bad); border: 2px solid var(--bad); }
+    .no-strong { background: var(--bad); color: #fff; }
+    .call { background: var(--tc); color: #fff; }
+    .ghost { background: #fff; color: var(--tc); border: 1px solid var(--tc); font-size: 1rem; padding: 14px; }
+    .link { display: block; margin: 14px auto 0; background: none; border: 0; color: var(--muted); text-decoration: underline; font: inherit; font-size: .95rem; cursor: pointer; padding: 6px; }
+    .state { text-align: center; padding: 14px 6px 4px; }
+    .state .ico { font-size: 3rem; line-height: 1; margin-bottom: 8px; }
+    .state h2 { font-size: 1.35rem; margin-bottom: 6px; }
+    .state p { color: var(--muted); }
+    .banner { border-radius: 14px; padding: 12px 14px; font-weight: 700; text-align: center; margin-top: 14px; }
+    .banner.ok { background: var(--ok-soft); color: var(--ok); }
+    .banner.bad { background: var(--bad-soft); color: var(--bad); }
+    .err { background: var(--bad-soft); color: var(--bad); border-radius: 12px; padding: 10px 12px; margin-top: 12px; font-size: .95rem; }
+    .loading { text-align: center; color: var(--muted); padding: 40px 0; }
+    .confirm { margin-top: 14px; background: #fff; border: 2px solid var(--bad); border-radius: 18px; padding: 14px; text-align: center; }
+    .confirm p { font-weight: 700; font-size: 1.1rem; }
+    .confirm small { display: block; color: var(--muted); margin-top: 4px; }
+    .foot { text-align: center; color: var(--muted); font-size: .8rem; margin-top: 24px; }
+    .foot a { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <img class="logo" src="/images/logo.png" alt="GK Beauty Salon" />
+    <p class="brand">GK Beauty Salon</p>
+    <div id="app"><div class="loading">Φόρτωση…</div></div>
+    <p class="foot">Ialisou 2, Ialisos 851 01 · <a href="tel:+302241132997">22411 32997</a></p>
+  </div>
+  <script src="/r/r.js"></script>
+</body>
+</html>

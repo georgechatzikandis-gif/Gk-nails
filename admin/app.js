@@ -221,18 +221,28 @@
   const svcLabel = (a) => [a.service_name, a.option_name].filter(Boolean).join(' · ') || 'Ραντεβού';
   const svcShort = (a) => [a.service_name, a.option_name ? a.option_name.replace(/Νούμερο\s*/i, 'Ν') : ''].filter(Boolean).join(' ');
 
-  function fillTpl(tpl, a) {
+  // {σύνδεσμος} = customer reply page. For reminders it is added automatically when missing.
+  const REPLY_SENTENCE = 'Θα έρθετε; Πατήστε για επιβεβαίωση ή ακύρωση: {σύνδεσμος}';
+  const replyLink = (a) => (a && a.reply_code ? `${location.origin}/r/${a.reply_code}` : '');
+  function fillTpl(tpl, a, reminder = false) {
     const s = staffById(a.staff_id);
     const day = ymd(a.starts_at);
+    const link = replyLink(a);
+    let t = String(tpl || '');
+    if (link && reminder && !t.includes('{σύνδεσμος}')) t = `${t.trimEnd()} ${REPLY_SENTENCE}`;
+    if (!link) t = t.replace(/\s*Θα έρθετε; Πατήστε για επιβεβαίωση ή ακύρωση:\s*\{σύνδεσμος\}/g, '').replace(/\s*\{σύνδεσμος\}/g, '');
     const map = {
       '{όνομα}': (a.customer_name || '').trim().split(/\s+/)[0] || '',
       '{ημέρα}': `${DAYS[isoDow(day) - 1]} ${dayNum(day)}/${monthIdx(day) + 1}`,
       '{ώρα}': hm(a.starts_at),
       '{υπηρεσία}': svcLabel(a),
       '{τεχνίτρια}': s ? s.name : '',
+      '{σύνδεσμος}': link,
     };
-    return String(tpl || '').replace(/\{(όνομα|ημέρα|ώρα|υπηρεσία|τεχνίτρια)\}/g, (m) => map[m]);
+    return t.replace(/\{(όνομα|ημέρα|ώρα|υπηρεσία|τεχνίτρια|σύνδεσμος)\}/g, (m) => map[m]);
   }
+  const PH = ['{όνομα}', '{ημέρα}', '{ώρα}', '{υπηρεσία}', '{τεχνίτρια}'];
+  const PH_REM = [...PH, '{σύνδεσμος}'];
 
   /* =====================================================================
    * Auth screens
@@ -556,8 +566,8 @@
         <label class="f">Μήνυμα
           <textarea id="remTpl" data-input="rem-tpl">${esc(S.remTpl)}</textarea>
         </label>
-        <div class="ph">${['{όνομα}', '{ημέρα}', '{ώρα}', '{υπηρεσία}', '{τεχνίτρια}'].map((p) => `<button data-act="ph" data-target="remTpl" data-ph="${p}">${p}</button>`).join('')}</div>
-        ${remA[0] ? `<div><span class="muted small">Προεπισκόπηση:</span><div class="preview" id="remPreview">${esc(fillTpl(S.remTpl, remA[0]))}</div></div>` : ''}
+        <div class="ph">${PH_REM.map((p) => `<button data-act="ph" data-target="remTpl" data-ph="${p}">${p}</button>`).join('')}</div>
+        ${remA[0] ? `<div><span class="muted small">Προεπισκόπηση:</span><div class="preview" id="remPreview">${esc(fillTpl(S.remTpl, remA[0], true))}</div></div>` : ''}
         <div>
           ${remA.length ? remA.map((a) => `
             <label class="rem"><input type="checkbox" class="remChk" value="${a.id}" ${a.reminder_sent_at ? '' : 'checked'} />
@@ -923,7 +933,8 @@
   VIEWS.settings = async () => {
     await loadCatalog();
     const st = S.settings;
-    const sample = { customer_name: 'Μαρία Παπαδοπούλου', starts_at: toUtc(addDays(today(), 1), '11:30').toISOString(), service_name: 'Τεχνητά νύχια', option_name: 'Νούμερο 3', staff_id: activeStaff()[0]?.id };
+    const replyReady = !(await sb.from('appointments').select('reply_code').limit(1)).error;
+    const sample = { reply_code: replyReady ? 'a1b2c3d4e5f60718' : null, customer_name: 'Μαρία Παπαδοπούλου', starts_at: toUtc(addDays(today(), 1), '11:30').toISOString(), service_name: 'Τεχνητά νύχια', option_name: 'Νούμερο 3', staff_id: activeStaff()[0]?.id };
     const sel = (name, vals, cur) => `<select name="${name}">${vals.map(([v, l]) => `<option value="${v}"${+v === +cur ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
     S._sample = sample;
     return `
@@ -945,11 +956,12 @@
       <div class="card stack sec" id="smsForm">
         <h3>Μηνύματα SMS</h3>
         <label class="f">📩 Επιβεβαίωση<textarea id="smsC" name="sms_confirmation" data-input="sms-prev" data-prev="prevC">${esc(st.sms_confirmation || '')}</textarea></label>
-        <div class="ph">${['{όνομα}', '{ημέρα}', '{ώρα}', '{υπηρεσία}', '{τεχνίτρια}'].map((p) => `<button data-act="ph" data-target="smsC" data-ph="${p}">${p}</button>`).join('')}</div>
+        <div class="ph">${PH.map((p) => `<button data-act="ph" data-target="smsC" data-ph="${p}">${p}</button>`).join('')}</div>
         <div class="preview" id="prevC">${esc(fillTpl(st.sms_confirmation, sample))}</div>
-        <label class="f">⏰ Υπενθύμιση<textarea id="smsR" name="sms_reminder" data-input="sms-prev" data-prev="prevR">${esc(st.sms_reminder || '')}</textarea></label>
-        <div class="ph">${['{όνομα}', '{ημέρα}', '{ώρα}', '{υπηρεσία}', '{τεχνίτρια}'].map((p) => `<button data-act="ph" data-target="smsR" data-ph="${p}">${p}</button>`).join('')}</div>
-        <div class="preview" id="prevR">${esc(fillTpl(st.sms_reminder, sample))}</div>
+        <label class="f">⏰ Υπενθύμιση<textarea id="smsR" name="sms_reminder" data-input="sms-prev" data-prev="prevR" data-rem="1">${esc(st.sms_reminder || '')}</textarea></label>
+        <div class="ph">${(replyReady ? PH_REM : PH).map((p) => `<button data-act="ph" data-target="smsR" data-ph="${p}">${p}</button>`).join('')}</div>
+        <div class="preview" id="prevR">${esc(fillTpl(st.sms_reminder, sample, true))}</div>
+        ${replyReady ? '<p class="muted small">Το {σύνδεσμος} ανοίγει σελίδα όπου η πελάτισσα πατάει «Θα έρθω» ή «Ακύρωση». Αν λείπει από το κείμενο, μπαίνει αυτόματα στο τέλος.</p>' : ''}
       </div>
       <button class="b b-pri b-block sec" data-act="settings-save">Αποθήκευση ρυθμίσεων</button>
       <div class="hint sec">💡 Για να μπαίνει το admin σαν εφαρμογή: στο Safari πάτα <b>Κοινοποίηση</b> → <b>Προσθήκη στην οθόνη Αφετηρίας</b>.</div>`;
@@ -1099,7 +1111,7 @@
         <div class="btns sec">
           <button class="b full" data-act="appt-edit" data-id="${a.id}">✏️ Αλλαγή (ημέρα, ώρα, διάρκεια, τεχνίτρια)</button>
           <a class="b" href="${smsHref(a.phone, fillTpl(S.settings.sms_confirmation, a))}" data-act="sms-mark" data-id="${a.id}" data-kind="confirmation_sent_at">📩 SMS επιβεβαίωσης${a.confirmation_sent_at ? ' ✓' : ''}</a>
-          <a class="b" href="${smsHref(a.phone, fillTpl(S.settings.sms_reminder, a))}" data-act="sms-mark" data-id="${a.id}" data-kind="reminder_sent_at">⏰ SMS υπενθύμισης${a.reminder_sent_at ? ' ✓' : ''}</a>
+          <a class="b" href="${smsHref(a.phone, fillTpl(S.settings.sms_reminder, a, true))}" data-act="sms-mark" data-id="${a.id}" data-kind="reminder_sent_at">⏰ SMS υπενθύμισης${a.reminder_sent_at ? ' ✓' : ''}</a>
         </div>
         <h3 class="sec">Κατάσταση</h3>
         <div class="btns">${actions}</div>
@@ -1673,7 +1685,7 @@
     try {
       const a = await q(sb.from('appointments').select('*').eq('id', id).single());
       qd.i++;
-      location.href = smsHref(a.phone, fillTpl(S.remTpl, a));
+      location.href = smsHref(a.phone, fillTpl(S.remTpl, a, true));
       await q(sb.from('appointments').update({ reminder_sent_at: new Date().toISOString() }).eq('id', id).select());
       if (qd.i >= qd.ids.length) { S.remQueue = null; toast('Τελευταία υπενθύμιση ✓'); }
       render();
@@ -1702,8 +1714,8 @@
     },
   };
   const INPUT = {
-    'rem-tpl': (el) => { S.remTpl = el.value; const p = $('#remPreview'); if (p) p.textContent = fillTpl(el.value, remSample()); },
-    'sms-prev': (el) => { const p = document.getElementById(el.dataset.prev); if (p) p.textContent = fillTpl(el.value, S._sample); },
+    'rem-tpl': (el) => { S.remTpl = el.value; const p = $('#remPreview'); if (p) p.textContent = fillTpl(el.value, remSample(), true); },
+    'sms-prev': (el) => { const p = document.getElementById(el.dataset.prev); if (p) p.textContent = fillTpl(el.value, S._sample, !!el.dataset.rem); },
     srch: () => renderSearch(),
     'client-search': (el) => { S.clientSearch = el.value; $('#clientList').innerHTML = clientList(); },
   };
