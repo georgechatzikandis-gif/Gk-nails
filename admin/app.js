@@ -85,7 +85,7 @@
   const money = (v) => (v === null || v === undefined || v === '' ? '' : `${Number(v).toLocaleString('el-GR', { maximumFractionDigits: 2 })}€`);
   const minsBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 60000);
 
-  function timeOptions(sel, from = 6 * 60, to = 23 * 60 + 45, step = 15) {
+  function timeOptions(sel, from = 5 * 60, to = 23 * 60 + 55, step = 5) {
     let h = '';
     let found = false;
     for (let m = from; m <= to; m += step) {
@@ -97,9 +97,9 @@
     return h;
   }
   function durOptions(sel) {
-    const vals = [5, 10];
-    for (let m = 15; m <= 360; m += 15) vals.push(m);
-    vals.push(420, 480, 540, 600, 660, 720);
+    const vals = [];
+    for (let m = 5; m <= 360; m += 5) vals.push(m);
+    for (let m = 390; m <= 720; m += 30) vals.push(m);
     if (sel && !vals.includes(+sel)) vals.push(+sel), vals.sort((a, b) => a - b);
     return vals.map((m) => `<option value="${m}"${m === +sel ? ' selected' : ''}>${fmtDur(m)}</option>`).join('');
   }
@@ -305,6 +305,11 @@
     ['settings', '⚙️', 'Ρυθμίσεις'],
   ];
   const VIEWS = {};
+  const BAR_TABS = ['cal', 'today', 'clients'];
+  function openMore() {
+    openSheet('Περισσότερα', `<div class="more-grid">${TABS.filter(([k]) => !BAR_TABS.includes(k)).map(([k, i, l]) => `<button class="${k === S.tab ? 'on' : ''}" data-act="tab" data-tab="${k}"><i>${i}</i><span>${l}</span></button>`).join('')}
+      <button data-act="search"><i>🔍</i><span>Αναζήτηση</span></button></div>`);
+  }
 
   function shell() {
     app.innerHTML = `
@@ -315,12 +320,20 @@
       </header>
       <nav class="tabs">${TABS.map(([k, i, l]) => `<button class="tab" data-act="tab" data-tab="${k}"><i>${i}</i><span>${l}</span></button>`).join('')}</nav>
       <main id="main"></main>
-      <button class="fab" data-act="new-appt" aria-label="Νέο ραντεβού">+</button>`;
+      <button class="fab" data-act="new-appt" aria-label="Νέο ραντεβού">+</button>
+      <nav class="bbar">
+        <button data-act="tab" data-tab="cal"><i>📅</i><span>Ημερολόγιο</span></button>
+        <button data-act="tab" data-tab="today"><i>☀️</i><span>Σήμερα</span></button>
+        <button data-act="tab" data-tab="clients"><i>👩</i><span>Πελάτισσες</span></button>
+        <button class="new" data-act="new-appt"><i>＋</i><span>Νέο</span></button>
+        <button data-act="more" data-more="1"><i>☰</i><span>Περισσότερα</span></button>
+      </nav>`;
   }
 
   let renderSeq = 0;
   async function render() {
-    $$('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === S.tab));
+    $$('[data-act=tab]').forEach((t) => t.classList.toggle('on', t.dataset.tab === S.tab));
+    $$('[data-more]').forEach((t) => t.classList.toggle('on', !BAR_TABS.includes(S.tab)));
     const main = $('#main');
     if (!main) return;
     const seq = ++renderSeq;
@@ -341,14 +354,19 @@
   /* =====================================================================
    * Appointment list item
    * ===================================================================== */
+  function replyBadge(a) {
+    if (a.customer_reply === 'yes') return '<span class="rep-yes" title="Είπε θα έρθει">✅</span> ';
+    if (a.customer_reply === 'no') return '<span title="Ακύρωσε η ίδια">❌</span> ';
+    return '';
+  }
   function apptRow(a, showDay = false) {
     const s = staffById(a.staff_id);
     const dur = minsBetween(a.starts_at, a.ends_at);
-    return `<button class="appt" data-act="appt" data-id="${a.id}">
+    return `<div class="arow"><button class="appt" data-act="appt" data-id="${a.id}">
       <div class="tm">${hm(a.starts_at)}<small>${showDay ? dayShort(ymd(a.starts_at)) : fmtDur(dur)}</small></div>
-      <div class="who"><b>${esc(a.customer_name)}</b><span>${esc(svcLabel(a))}${s ? ' · ' + esc(s.name) : ''}</span></div>
+      <div class="who"><b>${replyBadge(a)}${esc(a.customer_name)}</b><span>${esc(svcLabel(a))}${s ? ' · ' + esc(s.name) : ''}</span></div>
       <span class="chip st-${a.status}">${STATUS[a.status]}</span>
-    </button>`;
+    </button><a class="callbtn" href="${telHref(a.phone)}" aria-label="Κλήση ${esc(firstName(a.customer_name))}"><i>📞</i><span>${esc(firstName(a.customer_name))}</span></a></div>`;
   }
 
   /* =====================================================================
@@ -374,6 +392,7 @@
       </div>
       <div class="calbar">
         <div class="ttl">${S.calMode === 'day' ? `${relDay(day) ? relDay(day) + ' · ' : ''}${dayLabel(day)}` : `Ομάδα · ${monthLabel(day)}`}</div>
+        <button class="b b-sm" data-act="search" aria-label="Αναζήτηση">🔍 Αναζήτηση</button>
         <button class="b b-sm" data-act="cal-today">Σήμερα</button>
         <input type="date" value="${day}" data-change="cal-pick" aria-label="Διάλεξε ημέρα" />
         <div class="seg"><button class="${S.calMode === 'day' ? 'on' : ''}" data-act="cal-mode" data-mode="day">Ημέρα</button><button class="${S.calMode === 'team' ? 'on' : ''}" data-act="cal-mode" data-mode="team">Μήνας ομάδας</button></div>
@@ -417,16 +436,18 @@
       }).join('');
       const off = offs.filter((o) => o.staff_id === null || o.staff_id === s.id).map((o) => {
         const a = clampMin(o.starts_at), b = clampMin(o.ends_at);
-        return `<div class="off" style="top:${y(Math.max(a, lo))}px;height:${(Math.min(b, hi) - Math.max(a, lo)) * PX}px">⛔ ${esc(o.reason || 'Κλειστό')}</div>`;
+        const isBreak = BREAK_REASONS.includes(o.reason) || (o.staff_id !== null && minsBetween(o.starts_at, o.ends_at) < 12 * 60);
+        const top = Math.max(a, lo), h = Math.max((Math.min(b, hi) - top) * PX, 18);
+        return `<button class="off" style="top:${y(top)}px;height:${h}px" data-act="off-open" data-id="${o.id}">${isBreak ? '⏸' : '⛔'} ${hm(o.starts_at)} ${esc(o.reason || 'Κλειστό')}</button>`;
       }).join('');
       const blocks = appts.filter((a) => a.staff_id === s.id).map((a) => {
         const a0 = clampMin(a.starts_at), a1 = clampMin(a.ends_at);
         const dur = minsBetween(a.starts_at, a.ends_at);
         const h = Math.max((a1 - a0) * PX, 22);
         if (dur <= 40) {
-          return `<button class="blk short ${a.status}" style="top:${y(a0)}px;height:${h}px" data-act="appt" data-id="${a.id}"><b>${hm(a.starts_at)}</b><span>${esc(a.customer_name)} · ${esc(svcShort(a))}</span></button>`;
+          return `<button class="blk short ${a.status}" style="top:${y(a0)}px;height:${h}px" data-act="appt" data-id="${a.id}"><b>${a.customer_reply === 'yes' ? '✅' : ''}${hm(a.starts_at)}</b><span>${esc(a.customer_name)} · ${esc(svcShort(a))}</span></button>`;
         }
-        return `<button class="blk ${a.status}" style="top:${y(a0)}px;height:${h}px" data-act="appt" data-id="${a.id}"><b>${hm(a.starts_at)}–${hm(a.ends_at)}</b><span>${esc(a.customer_name)}</span><span>${esc(svcShort(a))}</span><span class="muted">${fmtDur(dur)}</span></button>`;
+        return `<button class="blk ${a.status}" style="top:${y(a0)}px;height:${h}px" data-act="appt" data-id="${a.id}"><b>${a.customer_reply === 'yes' ? '✅ ' : ''}${hm(a.starts_at)}–${hm(a.ends_at)}</b><span>${esc(a.customer_name)}</span><span>${esc(svcShort(a))}</span><span class="muted">${fmtDur(dur)}</span></button>`;
       }).join('');
       return `<div class="col" data-act="cal-slot" data-staff="${s.id}" data-lo="${lo}">${work}${lines}${off}${blocks}</div>`;
     }).join('');
@@ -446,7 +467,7 @@
         <span><i style="background:var(--tc-soft);border-left:3px solid var(--tc)"></i>Ραντεβού</span>
         <span><i style="background:var(--warn-soft)"></i>Αναμονή</span>
         <span><i style="background:repeating-linear-gradient(135deg,#f1eeee 0 3px,#e2dede 3px 6px)"></i>Δεν δουλεύει</span>
-        <span><i style="background:#d9d6d6"></i>Κλειστό/διάλειμμα</span>
+        <span><i style="background:#cfcbcb"></i>⏸ Παύση / κλειστό</span>
         <span><i style="background:#e53935;height:3px"></i>Τώρα</span>
       </div>
       <p class="muted small" style="margin-top:6px">Πάτα σε κενό σημείο για νέο ραντεβού σε εκείνη την ώρα.</p>
@@ -917,7 +938,7 @@
         <label class="f">Ώρες ανά (βήμα)${sel('slot_step_min', [[5, '5 λεπτά'], [10, '10 λεπτά'], [15, '15 λεπτά'], [20, '20 λεπτά'], [30, '30 λεπτά'], [60, '1 ώρα']], st.slot_step_min)}</label>
         <label class="f">Ελάχιστη προειδοποίηση${sel('min_notice_min', [[0, 'Καμία'], [30, '30 λεπτά'], [60, '1 ώρα'], [120, '2 ώρες'], [180, '3 ώρες'], [360, '6 ώρες'], [720, '12 ώρες'], [1440, '1 ημέρα'], [2880, '2 ημέρες']], st.min_notice_min)}</label>
         <label class="f">Μέχρι πόσες ημέρες μπροστά${sel('max_days_ahead', [[7, '1 εβδομάδα'], [14, '2 εβδομάδες'], [30, '1 μήνας'], [60, '2 μήνες'], [90, '3 μήνες'], [180, '6 μήνες']], st.max_days_ahead)}</label>
-        <label class="f">Μέγιστα ενεργά ραντεβού ανά τηλέφωνο${sel('max_active_per_phone', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [10, '10']], st.max_active_per_phone)}</label>
+        <label class="f">Μέγιστα ενεργά online ραντεβού ανά τηλέφωνο (όσα βάζεις εσύ δεν μετράνε)${sel('max_active_per_phone', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [8, '8'], [10, '10']], st.max_active_per_phone)}</label>
         <label class="check"><input type="checkbox" name="require_confirmation" ${st.require_confirmation ? 'checked' : ''} /> Θέλω να εγκρίνω κάθε online κράτηση (αλλιώς επιβεβαιώνονται αυτόματα)</label>
       </div>
       <div class="card stack sec" id="smsForm">
@@ -947,7 +968,7 @@
       const act = (k, label, cls = '') => `<button class="b ${cls}" data-act="st" data-id="${a.id}" data-st="${k}">${label}</button>`;
       let actions = '';
       if (a.status === 'pending') actions = act('confirmed', '✓ Επιβεβαίωση', 'b-ok') + act('cancelled', 'Ακύρωση', 'b-bad');
-      else if (a.status === 'confirmed') actions = act('completed', '✓ Ολοκληρώθηκε', 'b-ok') + act('no_show', '✗ Δεν ήρθε') + `<button class="b" data-act="appt-edit" data-id="${a.id}">🕒 Αλλαγή ώρας</button>` + act('cancelled', 'Ακύρωση', 'b-bad');
+      else if (a.status === 'confirmed') actions = act('completed', '✓ Ολοκληρώθηκε', 'b-ok') + act('no_show', '✗ Δεν ήρθε') + act('cancelled', 'Ακύρωση', 'b-bad full');
       else actions = act('confirmed', '↺ Επαναφορά', 'b-soft full');
       body.innerHTML = `
         <div class="row" style="margin-bottom:12px"><span class="chip st-${a.status}">${STATUS[a.status]}</span><span class="muted small">${a.source === 'online' ? '🌐 Online' : '📞 Τηλέφωνο'}</span></div>
@@ -960,9 +981,11 @@
           ${a.email ? `<div class="l"><span>Email</span><div><a href="mailto:${esc(a.email)}">${esc(a.email)}</a></div></div>` : ''}
           ${a.notes ? `<div class="l"><span>Σημειώσεις</span><div>${esc(a.notes)}</div></div>` : ''}
         </div>
+        ${a.customer_reply === 'yes' ? `<div class="reply yes">✅ Είπε θα έρθει${a.customer_replied_at ? ` · ${dayShort(ymd(a.customer_replied_at))} ${hm(a.customer_replied_at)}` : ''}</div>` : ''}
+        ${a.customer_reply === 'no' ? `<div class="reply no">❌ Ακύρωσε η ίδια${a.customer_replied_at ? ` · ${dayShort(ymd(a.customer_replied_at))} ${hm(a.customer_replied_at)}` : ''}</div>` : ''}
+        <a class="b b-call b-block sec" href="${telHref(a.phone)}">📞 Κλήση ${esc(firstName(a.customer_name))}</a>
         <div class="btns sec">
-          <a class="b b-pri" href="${telHref(a.phone)}">📞 Κλήση</a>
-          <button class="b" data-act="appt-edit" data-id="${a.id}">✏️ Αλλαγή</button>
+          <button class="b full" data-act="appt-edit" data-id="${a.id}">✏️ Αλλαγή (ημέρα, ώρα, διάρκεια, τεχνίτρια)</button>
           <a class="b" href="${smsHref(a.phone, fillTpl(S.settings.sms_confirmation, a))}" data-act="sms-mark" data-id="${a.id}" data-kind="confirmation_sent_at">📩 SMS επιβεβαίωσης${a.confirmation_sent_at ? ' ✓' : ''}</a>
           <a class="b" href="${smsHref(a.phone, fillTpl(S.settings.sms_reminder, a))}" data-act="sms-mark" data-id="${a.id}" data-kind="reminder_sent_at">⏰ SMS υπενθύμισης${a.reminder_sent_at ? ' ✓' : ''}</a>
         </div>
@@ -975,7 +998,16 @@
   /* =====================================================================
    * New / edit appointment form
    * ===================================================================== */
-  async function openApptForm({ id = null, staffId = null, day = S.day, time = null } = {}) {
+  const BREAK_REASONS = ['Διάλειμμα', 'Φαγητό', 'Προσωπικό', 'Ραντεβού εκτός', 'Άλλο'];
+  const normPhone = (p) => {
+    const d = String(p || '').replace(/\D/g, '');
+    if (d.startsWith('0030')) return d.slice(4);
+    if (d.startsWith('30') && d.length === 12) return d.slice(2);
+    return d;
+  };
+  const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+
+  async function openApptForm({ id = null, staffId = null, day = S.day, time = null, mode = 'appt' } = {}) {
     let a = null;
     if (id) a = await q(sb.from('appointments').select('*').eq('id', id).single());
     const svcs = S.services.filter((s) => s.active || (a && s.id === a.service_id));
@@ -983,65 +1015,130 @@
     const d = a ? ymd(a.starts_at) : day;
     const tm = a ? hm(a.starts_at) : time || '10:00';
     const sid = a ? a.staff_id : staffId || '';
-    const body = openSheet(a ? 'Αλλαγή ραντεβού' : 'Νέο ραντεβού', `
-      <form class="stack" id="apptForm" data-id="${a ? a.id : ''}">
+    const modeTabs = a ? '' : `
+      <div class="seg seg-full" id="afMode">
+        <button type="button" class="${mode === 'appt' ? 'on' : ''}" data-act="af-mode" data-mode="appt">📅 Ραντεβού</button>
+        <button type="button" class="${mode === 'break' ? 'on' : ''}" data-act="af-mode" data-mode="break">⏸ Παύση</button>
+      </div>`;
+    const breakForm = a ? '' : `
+      <div class="stack${mode === 'break' ? '' : ' hidden'}" id="breakForm">
+        <div class="f"><span>Τεχνίτριες (μία ή περισσότερες)</span>
+          <div class="chips" id="bkStaff">${activeStaff().map((s) => `<button type="button" class="${s.id === +staffId ? 'on' : ''}" data-act="chip-toggle" data-id="${s.id}">${esc(s.name)}</button>`).join('')}</div></div>
+        <div class="f"><span>Αιτία</span>
+          <div class="chips" id="bkReason">${BREAK_REASONS.map((r, i) => `<button type="button" class="${i === 0 ? 'on' : ''}" data-act="chip-one" data-v="${r}">${r}</button>`).join('')}</div></div>
+        <div class="grid2">
+          <label class="f">Ημέρα<input type="date" name="bday" value="${d}" /></label>
+          <label class="f">Από<select name="btime">${timeOptions(time || '13:00')}</select></label>
+        </div>
+        <label class="f">Διάρκεια<select name="bdur">${durOptions(30)}</select></label>
+        <button type="button" class="b b-pri b-block" data-act="break-save">⏸ Αποθήκευση παύσης</button>
+        <p class="muted small center">Το site δεν δίνει αυτές τις ώρες σε πελάτισσες.</p>
+      </div>`;
+    const body = openSheet(a ? 'Αλλαγή ραντεβού' : 'Νέο', `${modeTabs}
+      <form class="stack${mode === 'break' && !a ? ' hidden' : ''}" id="apptForm" data-id="${a ? a.id : ''}">
+        <label class="f">Τηλέφωνο<input type="tel" name="phone" value="${esc(a?.phone || '')}" inputmode="tel" autocomplete="off" placeholder="Γράψε το κινητό της" required /></label>
+        <div id="afLookup"></div>
+        <label class="f">Ονοματεπώνυμο<input name="name" value="${esc(a?.customer_name || '')}" autocomplete="off" required /></label>
         <label class="f">Υπηρεσία
-          <select name="service" data-change="af-svc" required><option value="">— Διάλεξε —</option>${svcs.map((s) => `<option value="${s.id}"${s.id === svcId ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+          <select name="service" required><option value="">— Διάλεξε —</option>${svcs.map((s) => `<option value="${s.id}"${s.id === svcId ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
         </label>
         <div id="afOpt"></div>
         <label class="f">Τεχνίτρια<select name="staff" id="afStaff" required></select></label>
         <div class="grid2">
           <label class="f">Ημέρα<input type="date" name="day" value="${d}" required /></label>
-          <label class="f">Ώρα<select name="time">${timeOptions(tm, 6 * 60, 23 * 60 + 45, 15)}</select></label>
+          <label class="f">Ώρα<select name="time">${timeOptions(tm)}</select></label>
         </div>
+        <label class="f">Διάρκεια<select name="dur" id="afDurSel"></select></label>
         <div id="afDur" class="muted small"></div>
-        <label class="f">Ονοματεπώνυμο<input name="name" value="${esc(a?.customer_name || '')}" autocomplete="off" required /></label>
-        <label class="f">Τηλέφωνο<input type="tel" name="phone" value="${esc(a?.phone || '')}" inputmode="tel" autocomplete="off" required /></label>
         <label class="f">Email (προαιρετικό)<input type="email" name="email" value="${esc(a?.email || '')}" inputmode="email" /></label>
         <label class="f">Σημειώσεις<textarea name="notes" rows="2">${esc(a?.notes || '')}</textarea></label>
         <button class="b b-pri b-block" type="submit">${a ? 'Αποθήκευση αλλαγών' : 'Αποθήκευση ραντεβού'}</button>
-        ${a ? '' : '<p class="muted small center">Αποθηκεύεται ως επιβεβαιωμένο. Επιτρέπεται και εκτός ωραρίου, αλλά ποτέ πάνω σε άλλο ραντεβού.</p>'}
-      </form>`);
+        <p class="muted small center">${a ? 'Το ραντεβού δεν σβήνεται, μόνο αλλάζει.' : 'Αποθηκεύεται ως επιβεβαιωμένο.'} Επιτρέπεται και εκτός ωραρίου, αλλά ποτέ πάνω σε άλλο ραντεβού.</p>
+      </form>${breakForm}`);
     const form = $('#apptForm', body);
+    const svcDur = () => {
+      const svc = svcById(+form.service.value);
+      const opt = form.option && form.option.value ? S.options.find((o) => o.id === +form.option.value) : null;
+      return opt ? opt.duration_min : svc ? svc.duration_min : 60;
+    };
+    const setDur = (m) => { $('#afDurSel', body).innerHTML = durOptions(m); durInfo(); };
+    const durInfo = () => {
+      const svc = svcById(+form.service.value);
+      const opt = form.option && form.option.value ? S.options.find((o) => o.id === +form.option.value) : null;
+      const price = opt ? opt.price : svc ? svc.price : null;
+      const std = svcDur();
+      const cur = +form.dur.value;
+      $('#afDur', body).textContent = svc
+        ? `${cur !== std ? `Κανονική διάρκεια ${fmtDur(std)} · ` : ''}${price != null ? 'Τιμή ' + money(price) : ''}`
+        : '';
+    };
     const refresh = () => {
       const svc = svcById(+form.service.value);
       const opts = svc ? optsOf(svc.id).filter((o) => o.active || (a && o.id === a.option_id)) : [];
       const curOpt = form.option ? form.option.value : a?.option_id ? String(a.option_id) : '';
       $('#afOpt', body).innerHTML = opts.length
-        ? `<label class="f">Επιλογή<select name="option" data-change="af-opt" required><option value="">— Διάλεξε —</option>${opts.map((o) => `<option value="${o.id}"${String(o.id) === curOpt ? ' selected' : ''}>${esc(o.name)} · ${fmtDur(o.duration_min)}${o.price != null ? ' · ' + money(o.price) : ''}</option>`).join('')}</select></label>`
+        ? `<label class="f">Επιλογή<select name="option" required><option value="">— Διάλεξε —</option>${opts.map((o) => `<option value="${o.id}"${String(o.id) === curOpt ? ' selected' : ''}>${esc(o.name)} · ${fmtDur(o.duration_min)}${o.price != null ? ' · ' + money(o.price) : ''}</option>`).join('')}</select></label>`
         : '';
       const curStaff = $('#afStaff', body).value || String(sid);
       const list = S.staff.filter((s) => (s.active && (!svc || staffDoes(s.id, svc.id))) || String(s.id) === curStaff);
       $('#afStaff', body).innerHTML = `<option value="">— Διάλεξε —</option>` + list.map((s) => `<option value="${s.id}"${String(s.id) === curStaff ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
-      durInfo();
-    };
-    const durInfo = () => {
-      const svc = svcById(+form.service.value);
-      const opt = form.option && form.option.value ? S.options.find((o) => o.id === +form.option.value) : null;
-      const dur = opt ? opt.duration_min : svc ? svc.duration_min : a ? minsBetween(a.starts_at, a.ends_at) : 0;
-      const price = opt ? opt.price : svc ? svc.price : null;
-      $('#afDur', body).textContent = dur ? `Διάρκεια ${fmtDur(dur)}${price != null ? ' · ' + money(price) : ''}` : '';
     };
     form.addEventListener('change', (e) => {
-      if (e.target.name === 'service') { if (form.option) form.option.value = ''; refresh(); }
-      if (e.target.name === 'option') durInfo();
+      if (e.target.name === 'service') { if (form.option) form.option.value = ''; refresh(); setDur(svcDur()); }
+      if (e.target.name === 'option') setDur(svcDur());
+      if (e.target.name === 'dur') durInfo();
     });
     refresh();
+    setDur(a ? minsBetween(a.starts_at, a.ends_at) : svcDur());
+
+    /* customer lookup by phone */
+    let lookTimer = null, lookSeq = 0, autoName = false;
+    const lookup = async () => {
+      const digits = normPhone(form.phone.value);
+      const box = $('#afLookup', body);
+      if (!box) return;
+      if (digits.length < 4) { box.innerHTML = ''; return; }
+      const seq = ++lookSeq;
+      try {
+        const rows = await q(sb.from('appointments').select('id,customer_name,phone,phone_norm,starts_at,status,service_name,option_name')
+          .ilike('phone_norm', `%${digits}%`).order('starts_at', { ascending: false }).limit(60));
+        if (seq !== lookSeq) return;
+        const groups = new Map();
+        for (const r of rows) { const k = r.phone_norm || r.phone; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+        const exact = groups.get(digits);
+        if (exact && digits.length >= 10) {
+          if (!form.name.value.trim() || autoName) { form.name.value = exact[0].customer_name; autoName = true; }
+          const others = a ? exact.filter((r) => r.id !== a.id) : exact;
+          const visits = others.filter((r) => r.status !== 'cancelled');
+          box.innerHTML = `<div class="lookup"><b>👩 ${esc(exact[0].customer_name)}</b> <span class="muted small">· ${visits.length} ${visits.length === 1 ? 'ραντεβού' : 'ραντεβού'}${exact.some((r) => r.status === 'no_show') ? ' · ⚠️ έχει «Δεν ήρθε»' : ''}</span>
+            ${others.slice(0, 5).map((r) => `<div class="lv"><span>${dayShort(ymd(r.starts_at))} ${hm(r.starts_at)}</span><span>${esc(svcLabel(r))}</span><span class="chip st-${r.status}">${STATUS[r.status]}</span></div>`).join('') || '<div class="muted small">Πρώτη φορά.</div>'}</div>`;
+          return;
+        }
+        if (!groups.size) { box.innerHTML = digits.length >= 10 ? '<div class="lookup muted small">Νέα πελάτισσα.</div>' : ''; return; }
+        box.innerHTML = `<div class="lookup"><span class="muted small">Μήπως είναι:</span>${[...groups.values()].slice(0, 5).map((g) => `<button type="button" class="lpick" data-act="af-pick" data-phone="${esc(g[0].phone)}" data-name="${esc(g[0].customer_name)}"><b>${esc(g[0].customer_name)}</b><span>${esc(g[0].phone)}</span></button>`).join('')}</div>`;
+      } catch (e) { console.error(e); }
+    };
+    form.phone.addEventListener('input', () => { clearTimeout(lookTimer); lookTimer = setTimeout(lookup, 300); });
+    form.name.addEventListener('input', () => { autoName = false; });
+    form._lookup = lookup;
+    if (a) lookup();
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = form.querySelector('button[type=submit]');
       try {
+        const phone = form.phone.value.trim();
+        const name = form.name.value.trim();
+        if (normPhone(phone).length < 10) throw new Error('Γράψε σωστό τηλέφωνο (10 ψηφία).');
+        if (!name) throw new Error('Γράψε όνομα.');
         const svc = svcById(+form.service.value);
         if (!svc) throw new Error('Διάλεξε υπηρεσία.');
         const hasOpts = optsOf(svc.id).some((o) => o.active || (a && o.id === a.option_id));
         const opt = form.option && form.option.value ? S.options.find((o) => o.id === +form.option.value) : null;
         if (hasOpts && !opt) throw new Error('Διάλεξε επιλογή (νούμερο).');
         if (!form.staff.value) throw new Error('Διάλεξε τεχνίτρια.');
-        const name = form.name.value.trim();
-        const phone = form.phone.value.trim();
-        if (!name) throw new Error('Γράψε όνομα.');
-        if (phone.replace(/\D/g, '').length < 10) throw new Error('Γράψε σωστό τηλέφωνο (10 ψηφία).');
-        const dur = opt ? opt.duration_min : svc.duration_min;
+        const dur = +form.dur.value;
+        if (!dur) throw new Error('Διάλεξε διάρκεια.');
         const start = toUtc(form.day.value, form.time.value);
         const row = {
           service_id: svc.id,
@@ -1069,6 +1166,75 @@
     });
   }
 
+  /* ---------- search ---------- */
+  let searchRows = [];
+  const fold = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ς/g, 'σ');
+  async function openSearch() {
+    openSheet('🔍 Αναζήτηση', `
+      <input type="search" id="srchIn" placeholder="Όνομα ή κομμάτι του τηλεφώνου" data-input="srch" autocomplete="off" />
+      <div id="srchRes" class="sec"><div class="loading">Φόρτωση…</div></div>`);
+    $('#srchIn').focus();
+    searchRows = await q(sb.from('appointments').select('*').order('starts_at', { ascending: false }).limit(5000));
+    renderSearch();
+  }
+  function renderSearch() {
+    const box = $('#srchRes');
+    if (!box) return;
+    const raw = ($('#srchIn')?.value || '').trim();
+    if (!raw) { box.innerHTML = '<p class="muted small center">Γράψε όνομα (π.χ. «μαρια») ή ψηφία του τηλεφώνου (π.χ. «5678»).</p>'; return; }
+    const f = fold(raw);
+    const digits = raw.replace(/\D/g, '');
+    const hasLetters = /[^\d\s+()-]/.test(raw);
+    const hit = (a) => (hasLetters && fold(a.customer_name).includes(f))
+      || (!hasLetters && digits.length >= 2 && (String(a.phone).replace(/\D/g, '').includes(digits) || String(a.phone_norm || '').includes(digits)));
+    const now = Date.now();
+    const found = searchRows.filter(hit);
+    const up = found.filter((a) => new Date(a.starts_at) >= now).sort((x, y) => new Date(x.starts_at) - new Date(y.starts_at));
+    const past = found.filter((a) => new Date(a.starts_at) < now);
+    if (!found.length) { box.innerHTML = '<div class="empty">Δεν βρέθηκε ραντεβού.</div>'; return; }
+    box.innerHTML = (up.length ? `<div class="daygroup">Επόμενα (${up.length})</div>${up.slice(0, 50).map((a) => apptRow(a, true)).join('')}` : '')
+      + (past.length ? `<div class="daygroup">Παλιότερα (${past.length})</div>${past.slice(0, 50).map((a) => apptRow(a, true)).join('')}` : '');
+  }
+
+  async function saveBreak() {
+    const f = $('#breakForm');
+    const ids = $$('#bkStaff button.on', f).map((b) => +b.dataset.id);
+    const reason = $('#bkReason button.on', f)?.dataset.v || 'Διάλειμμα';
+    const day = $('[name=bday]', f).value;
+    const dur = +$('[name=bdur]', f).value;
+    try {
+      if (!ids.length) throw new Error('Διάλεξε τουλάχιστον μία τεχνίτρια.');
+      if (!day) throw new Error('Διάλεξε ημέρα.');
+      const s = toUtc(day, $('[name=btime]', f).value);
+      const e = new Date(s.getTime() + dur * 60000);
+      await q(sb.from('time_off').insert(ids.map((id) => ({ staff_id: id, starts_at: s.toISOString(), ends_at: e.toISOString(), reason }))).select());
+      closeSheet();
+      toast(`⏸ Η παύση αποθηκεύτηκε ✓`);
+      S.day = day;
+      render();
+    } catch (err) { fail(err); }
+  }
+
+  async function openOff(id) {
+    const body = openSheet('Παύση', '<div class="loading">Φόρτωση…</div>');
+    try {
+      const o = await q(sb.from('time_off').select('*').eq('id', id).single());
+      const s = new Date(o.starts_at), e = new Date(o.ends_at);
+      const isBreak = BREAK_REASONS.includes(o.reason) || (ymd(s) === ymd(e) && minsBetween(s, e) < 12 * 60);
+      setSheetTitle(isBreak ? '⏸ Παύση' : '⛔ Κλείσιμο');
+      const who = o.staff_id ? staffById(o.staff_id)?.name || '—' : 'Όλο το κατάστημα';
+      body.innerHTML = `
+        <div class="info card">
+          <div class="l"><span>Ποια</span><div><b>${esc(who)}</b></div></div>
+          <div class="l"><span>Ημέρα</span><div>${dayLabel(ymd(s))}${ymd(s) !== ymd(e) && hm(e) !== '00:00' ? ' – ' + dayShort(ymd(e)) : ''}</div></div>
+          <div class="l"><span>Ώρα</span><div>${hm(s)} – ${hm(e)} (${fmtDur(minsBetween(s, e))})</div></div>
+          <div class="l"><span>Αιτία</span><div>${esc(o.reason || '—')}</div></div>
+        </div>
+        <button class="b b-bad b-block sec" data-act="off-del2" data-id="${o.id}">🗑 Διαγραφή ${isBreak ? 'παύσης' : 'κλεισίματος'}</button>
+        <p class="muted small sec center">Μετά τη διαγραφή οι ώρες ξανανοίγουν στο site.</p>`;
+    } catch (e) { body.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; }
+  }
+
   /* =====================================================================
    * Actions (event delegation)
    * ===================================================================== */
@@ -1083,10 +1249,33 @@
       if (error) return fail(error);
       toast('Σου στείλαμε email για νέο κωδικό.');
     },
-    tab: (el) => { S.tab = el.dataset.tab; safeSet('gk_tab', S.tab); $('#main').innerHTML = ''; render(); window.scrollTo(0, 0); },
+    more: () => openMore(),
+    search: () => openSearch().catch(fail),
+    tab: (el) => { closeSheet(); S.tab = el.dataset.tab; safeSet('gk_tab', S.tab); $('#main').innerHTML = ''; render(); window.scrollTo(0, 0); },
     'new-appt': () => openApptForm({ day: S.tab === 'cal' ? S.day : today() }).catch(fail),
     appt: (el) => openAppt(+el.dataset.id),
     'appt-edit': (el) => openApptForm({ id: +el.dataset.id }).catch(fail),
+    'af-mode': (el) => {
+      const br = el.dataset.mode === 'break';
+      $$('#afMode button').forEach((b) => b.classList.toggle('on', b === el));
+      $('#apptForm').classList.toggle('hidden', br);
+      $('#breakForm').classList.toggle('hidden', !br);
+      setSheetTitle(br ? 'Νέα παύση' : 'Νέο ραντεβού');
+    },
+    'chip-toggle': (el) => el.classList.toggle('on'),
+    'chip-one': (el) => { $$('button', el.parentElement).forEach((b) => b.classList.toggle('on', b === el)); },
+    'af-pick': (el) => {
+      const f = $('#apptForm');
+      f.phone.value = el.dataset.phone;
+      f.name.value = el.dataset.name;
+      f._lookup && f._lookup();
+    },
+    'break-save': () => saveBreak(),
+    'off-open': (el) => openOff(+el.dataset.id),
+    'off-del2': async (el) => {
+      if (!confirm('Διαγραφή;')) return;
+      try { await q(sb.from('time_off').delete().eq('id', +el.dataset.id).select()); closeSheet(); toast('Διαγράφηκε ✓'); render(); } catch (e) { fail(e); }
+    },
 
     // calendar
     'cal-day': (el) => { S.day = el.dataset.day; render(); },
@@ -1389,6 +1578,7 @@
   const INPUT = {
     'rem-tpl': (el) => { S.remTpl = el.value; const p = $('#remPreview'); if (p) p.textContent = fillTpl(el.value, remSample()); },
     'sms-prev': (el) => { const p = document.getElementById(el.dataset.prev); if (p) p.textContent = fillTpl(el.value, S._sample); },
+    srch: () => renderSearch(),
     'client-search': (el) => { S.clientSearch = el.value; $('#clientList').innerHTML = clientList(); },
   };
   let remFirst = null;
