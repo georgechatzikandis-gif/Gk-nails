@@ -349,7 +349,7 @@
       console.error(e);
     }
   }
-  const afterRender = {};
+  const afterRender = { settings: () => refreshPushState() };
 
   /* =====================================================================
    * Appointment list item
@@ -927,7 +927,8 @@
     const sel = (name, vals, cur) => `<select name="${name}">${vals.map(([v, l]) => `<option value="${v}"${+v === +cur ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
     S._sample = sample;
     return `
-      <h2>Ρυθμίσεις κρατήσεων</h2>
+      ${pushCard()}
+      <h2 class="sec">Ρυθμίσεις κρατήσεων</h2>
       <button class="bigswitch${st.online_booking_open ? '' : ' off'}" data-act="toggle-online">
         <span class="knob"></span>
         <span><b>Online κρατήσεις ${st.online_booking_open ? 'ΑΝΟΙΧΤΕΣ' : 'ΚΛΕΙΣΤΕΣ'}</b>
@@ -953,6 +954,117 @@
       <button class="b b-pri b-block sec" data-act="settings-save">Αποθήκευση ρυθμίσεων</button>
       <div class="hint sec">💡 Για να μπαίνει το admin σαν εφαρμογή: στο Safari πάτα <b>Κοινοποίηση</b> → <b>Προσθήκη στην οθόνη Αφετηρίας</b>.</div>`;
   };
+
+  /* =====================================================================
+   * Notifications (Web Push)
+   * ===================================================================== */
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isStandalone = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+  const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const b64uBytes = (str) => { const t = str.replace(/-/g, '+').replace(/_/g, '/'); const b = atob(t + '='.repeat((4 - (t.length % 4)) % 4)); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+  let pushState = 'unknown';
+
+  function pushCard() {
+    let status, btns;
+    if (isIOS && !isStandalone()) {
+      status = `<p class="small">Στο iPhone οι ειδοποιήσεις δουλεύουν <b>μόνο</b> όταν ανοίγεις το admin από το <b>εικονίδιο στην οθόνη Αφετηρίας</b> (iOS 16.4 ή νεότερο).</p>
+        <ol class="small steps"><li>Στο Safari πάτα <b>Κοινοποίηση</b> (τετράγωνο με βελάκι).</li><li>Διάλεξε <b>Προσθήκη στην οθόνη Αφετηρίας</b> → <b>Προσθήκη</b>.</li><li>Άνοιξε το <b>GK Admin</b> από το νέο εικονίδιο και έλα ξανά εδώ.</li></ol>`;
+      btns = '';
+    } else if (!pushSupported()) {
+      status = '<p class="small">Αυτή η συσκευή/ο browser δεν υποστηρίζει ειδοποιήσεις.</p>';
+      btns = '';
+    } else {
+      const perm = Notification.permission;
+      status = perm === 'denied'
+        ? '<p class="small" style="color:var(--bad)">Οι ειδοποιήσεις είναι μπλοκαρισμένες. Άνοιξε <b>Ρυθμίσεις iPhone → Ειδοποιήσεις → GK Admin</b> και ενεργοποίησέ τες.</p>'
+        : `<p class="small" id="pushStatus">${pushState === 'on' ? '✅ Ενεργές σε αυτή τη συσκευή.' : pushState === 'off' ? 'Ανενεργές σε αυτή τη συσκευή.' : 'Έλεγχος…'}</p>`;
+      btns = `<div class="btns">
+          <button class="b b-pri" data-act="push-on">🔔 Ενεργοποίηση</button>
+          <button class="b" data-act="push-test">Δοκιμή</button>
+          <button class="b full" data-act="push-off">Απενεργοποίηση</button>
+        </div>`;
+    }
+    return `<div class="card stack" id="pushCard">
+      <h3>🔔 Ειδοποιήσεις</h3>
+      <p class="muted small">Μήνυμα στο κινητό σου όταν κλείνεται online ραντεβού ή όταν μια πελάτισσα απαντά στο SMS. Δωρεάν.</p>
+      ${status}${btns}
+    </div>`;
+  }
+  async function refreshPushState() {
+    if (!pushSupported()) return;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/admin/');
+      const sub = reg && (await reg.pushManager.getSubscription());
+      pushState = sub && Notification.permission === 'granted' ? 'on' : 'off';
+    } catch { pushState = 'off'; }
+    const el = $('#pushStatus');
+    if (el) el.textContent = pushState === 'on' ? '✅ Ενεργές σε αυτή τη συσκευή.' : 'Ανενεργές σε αυτή τη συσκευή.';
+  }
+  async function loadPrivate() {
+    const { data, error } = await sb.from('salon_private').select('*').eq('id', 1).maybeSingle();
+    if (error) {
+      if (/salon_private|relation|schema cache/i.test(error.message || '')) throw new Error('Πρώτα τρέξε το SQL 003 (ειδοποιήσεις) στο Supabase.');
+      throw error;
+    }
+    if (!data) throw new Error('Πρώτα τρέξε το SQL 003 (ειδοποιήσεις) στο Supabase.');
+    return data;
+  }
+  async function pushOn() {
+    if (!pushSupported()) throw new Error('Η συσκευή δεν υποστηρίζει ειδοποιήσεις.');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error('Δεν δόθηκε άδεια για ειδοποιήσεις.');
+    const reg = await navigator.serviceWorker.register('/admin/sw.js', { scope: '/admin/' });
+    await navigator.serviceWorker.ready;
+    let priv = await loadPrivate();
+    if (!priv.vapid_public || !priv.vapid_private) {
+      const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+      const pub = b64u(await crypto.subtle.exportKey('raw', kp.publicKey));
+      const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+      const rows = await q(sb.from('salon_private').update({ vapid_public: pub, vapid_private: jwk, updated_at: new Date().toISOString() }).eq('id', 1).is('vapid_public', null).select());
+      priv = rows[0] || (await loadPrivate());
+    }
+    let sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      const cur = sub.options && sub.options.applicationServerKey ? b64u(sub.options.applicationServerKey) : null;
+      if (cur && cur !== priv.vapid_public) { await sub.unsubscribe(); sub = null; }
+    }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(priv.vapid_public) });
+    const j = sub.toJSON();
+    await q(sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_agent: navigator.userAgent.slice(0, 200) }, { onConflict: 'endpoint' }).select());
+    pushState = 'on';
+  }
+  async function pushTest() {
+    const priv = await loadPrivate();
+    const subs = await q(sb.from('push_subscriptions').select('*').order('created_at', { ascending: false }).limit(10));
+    if (!priv.vapid_public || !subs.length) throw new Error('Πάτα πρώτα «Ενεργοποίηση».');
+    const res = await fetch('/api/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        vapid: { publicKey: priv.vapid_public, privateKey: priv.vapid_private, subject: priv.vapid_subject },
+        subscriptions: subs.map((s) => ({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } })),
+        payload: { title: '🔔 Δοκιμή ειδοποίησης', body: 'Οι ειδοποιήσεις του GK Admin δουλεύουν! ✓', url: '/admin/' },
+      }),
+    });
+    let j = {};
+    try { j = await res.json(); } catch { /* ignore */ }
+    if (!res.ok) throw new Error(j.error || `Η αποστολή απέτυχε (${res.status}).`);
+    if (j.gone && j.gone.length) await sb.from('push_subscriptions').delete().in('endpoint', j.gone);
+    if (!j.sent) throw new Error('Δεν στάλθηκε σε καμία συσκευή. Πάτα ξανά «Ενεργοποίηση».');
+    return j.sent;
+  }
+  async function pushOff() {
+    if (pushSupported()) {
+      const reg = await navigator.serviceWorker.getRegistration('/admin/');
+      const sub = reg && (await reg.pushManager.getSubscription());
+      if (sub) {
+        await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+        await sub.unsubscribe();
+      }
+    }
+    pushState = 'off';
+  }
 
   /* =====================================================================
    * Appointment details sheet
@@ -1513,6 +1625,20 @@
       try { await q(sb.from('time_off').delete().eq('id', +el.dataset.id).select()); toast('Διαγράφηκε'); render(); } catch (e) { fail(e); }
     },
 
+    // notifications
+    'push-on': async (el) => {
+      el.disabled = true;
+      try { await pushOn(); toast('🔔 Οι ειδοποιήσεις ενεργοποιήθηκαν ✓'); render(); } catch (e) { fail(e); } finally { el.disabled = false; }
+    },
+    'push-test': async (el) => {
+      el.disabled = true;
+      try { const n = await pushTest(); toast(`Στάλθηκε σε ${n} ${n === 1 ? 'συσκευή' : 'συσκευές'} ✓`); } catch (e) { fail(e); } finally { el.disabled = false; }
+    },
+    'push-off': async (el) => {
+      el.disabled = true;
+      try { await pushOff(); toast('Οι ειδοποιήσεις απενεργοποιήθηκαν'); render(); } catch (e) { fail(e); } finally { el.disabled = false; }
+    },
+
     // settings
     'toggle-online': async () => {
       const open = !S.settings.online_booking_open;
@@ -1635,6 +1761,26 @@
     }
     shell();
     render();
+    openFromUrl(location.href);
+  }
+
+  // /admin/?appt=<id> (from a notification) → open that appointment
+  function openFromUrl(href) {
+    try {
+      const u = new URL(href, location.origin);
+      const id = +u.searchParams.get('appt');
+      if (id) {
+        history.replaceState(null, '', '/admin/');
+        openAppt(id);
+      }
+    } catch { /* ignore */ }
+  }
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'open-url' && S.user) openFromUrl(e.data.url);
+    });
+    // keep the worker up to date when it is already installed
+    navigator.serviceWorker.getRegistration('/admin/').then((r) => r && r.update()).catch(() => {});
   }
 
   // refresh when the app comes back to the foreground (e.g. after sending an SMS)
